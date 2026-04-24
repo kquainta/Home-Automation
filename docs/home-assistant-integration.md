@@ -15,7 +15,7 @@ This document describes how this app integrates with Home Assistant to **pull an
   - `GET /homeassistant/house-image`, `GET /homeassistant/house-image-metadata`, `GET /homeassistant/house-image-debug`
   - `GET /homeassistant/energy-history?from_date=&to_date=`, `POST /homeassistant/energy-history/record`
 - **Dashboard:** Weather, sun, moon, power flow (solar, battery, grid, consumption), SMUD usage/cost cards, house view image, location map, weather radar. Usage Statistics includes consumption and cost over time (from energy history).
-- **House image:** Served from backend; image files synced from HA media share to `local-ha-media/` (see [task-scheduler-setup.md](task-scheduler-setup.md)).
+- **House image:** Served from backend. Set `HA_MEDIA_PATH` in `.env` to a UNC path (e.g. `\\\\homeassistant\\\\media` in `.env` → `\\homeassistant\media`). The backend reads via SMB — no Docker volume mount or sync script needed. Optional: `HA_MEDIA_USER`, `HA_MEDIA_PASSWORD` if the share requires auth.
 
 ---
 

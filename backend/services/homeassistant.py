@@ -53,8 +53,8 @@ async def get_states(domain: str | None = None) -> list[dict[str, Any]]:
     return states
 
 
-# Domains the dashboard needs (weather, sun, sensor for energy/power/battery/solar/grid)
-_DASHBOARD_DOMAINS = ("weather", "sun", "sensor")
+# Domains the dashboard needs (weather, sun, sensor, binary_sensor, device_tracker for energy, EV, etc.)
+_DASHBOARD_DOMAINS = ("weather", "sun", "sensor", "binary_sensor", "device_tracker")
 
 
 async def get_states_for_dashboard() -> list[dict[str, Any]]:
@@ -69,6 +69,42 @@ async def get_states_for_dashboard() -> list[dict[str, Any]]:
         s for s in states
         if (s.get("entity_id") or "").split(".", 1)[0] in _DASHBOARD_DOMAINS
     ]
+
+
+async def get_logbook_entries(offset: int = 0, limit: int = 50) -> list[dict[str, Any]]:
+    """
+    Fetch recent logbook entries from Home Assistant (core log / activity).
+    GET /api/logbook returns entries from the last 24 hours by default.
+    Returns empty list if not configured or on error.
+
+    Entries are sorted by timestamp ("when") descending so that the most
+    recent entries come first. `offset` and `limit` implement simple
+    pagination over this ordered list. `limit` should be kept small
+    (e.g. <= 50) to avoid large payloads.
+    """
+    if not _is_configured():
+        return []
+    url = f"{_base_url()}/api/logbook"
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(url, headers=_headers())
+        resp.raise_for_status()
+        data = resp.json()
+    if not isinstance(data, list):
+        return []
+
+    # Sort newest first based on the `when` timestamp string
+    try:
+        data_sorted = sorted(data, key=lambda e: e.get("when") or "", reverse=True)
+    except Exception:  # pragma: no cover - fallback if sorting fails
+        data_sorted = data
+
+    if offset < 0:
+        offset = 0
+    if limit <= 0:
+        return []
+    start = offset
+    end = offset + limit
+    return data_sorted[start:end]
 
 
 async def get_entity(entity_id: str) -> dict[str, Any] | None:

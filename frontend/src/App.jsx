@@ -9,6 +9,7 @@ import { Register } from './pages/Register';
 import { ChangePassword } from './pages/ChangePassword';
 import { Dashboard } from './pages/Dashboard';
 import { LegacyDashboard } from './pages/LegacyDashboard';
+import { Network } from './pages/Network';
 import { Users } from './pages/Users';
 
 function App() {
@@ -34,6 +35,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <LegacyDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/network"
+              element={
+                <ProtectedRoute>
+                  <Network />
                 </ProtectedRoute>
               }
             />

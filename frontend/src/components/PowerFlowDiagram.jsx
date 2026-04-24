@@ -31,19 +31,15 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
   // Total export (solar + battery to grid)
   const totalExport = solarToGrid + batteryToGrid;
 
-  // Arrow width calculation (min 2px, max 8px, proportional to power)
-  const maxPower = Math.max(solar, Math.abs(batteryChargeRate), Math.abs(grid), consumption, 1); // Use 1 instead of 10 to avoid division issues
-  const getArrowWidth = (power) => {
-    if (power === 0 || maxPower === 0) return 0;
-    const width = (Math.abs(power) / maxPower) * 8;
-    return Math.max(2, Math.min(8, isNaN(width) ? 2 : width));
-  };
+  // Uniform stroke width for all flow arrows (cleaner, balanced look)
+  const flowStrokeWidth = 3;
+  const maxPower = Math.max(solar, Math.abs(batteryChargeRate), Math.abs(grid), consumption, 1);
 
-  // Arrow opacity based on power
+  // Arrow opacity based on power (conveys flow strength without varying line thickness)
   const getArrowOpacity = (power) => {
     if (power === 0 || maxPower === 0) return 0;
     const opacity = Math.abs(power) / maxPower;
-    return Math.max(0.3, Math.min(1, isNaN(opacity) ? 0.3 : opacity));
+    return Math.max(0.35, Math.min(1, isNaN(opacity) ? 0.35 : opacity));
   };
 
   const svgWidth = 500;
@@ -141,7 +137,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${gridX} ${bottomRowY - 25} L ${centerX - 30} ${homeY + 28}`}
               stroke="#f97316"
-              strokeWidth={getArrowWidth(Math.max(gridToHome, gridImport))}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(Math.max(gridToHome, gridImport))}
               markerEnd="url(#arrowhead-orange)"
@@ -160,7 +156,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${centerX - 30} ${homeY + 28} L ${gridX} ${bottomRowY - 25}`}
               stroke="#eab308"
-              strokeWidth={getArrowWidth(gridExport)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(gridExport)}
               markerEnd="url(#arrowhead-yellow)"
@@ -206,7 +202,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${batteryX} ${bottomRowY - 25} L ${centerX} ${homeY + 28}`}
               stroke="#06b6d4"
-              strokeWidth={getArrowWidth(batteryToHome)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(batteryToHome)}
               markerEnd="url(#arrowhead-cyan)"
@@ -225,7 +221,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${centerX} ${homeY + 28} L ${batteryX} ${bottomRowY - 25}`}
               stroke="#06b6d4"
-              strokeWidth={getArrowWidth(batteryChargeRate)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(batteryChargeRate)}
               markerEnd="url(#arrowhead-cyan)"
@@ -271,7 +267,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${solarX} ${bottomRowY - 25} L ${centerX + 30} ${homeY + 28}`}
               stroke="#eab308"
-              strokeWidth={getArrowWidth(solarToHome)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(solarToHome)}
               markerEnd="url(#arrowhead-yellow)"
@@ -317,7 +313,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${gridX + 25} ${bottomRowY} L ${batteryX - 25} ${bottomRowY}`}
               stroke="#f97316"
-              strokeWidth={getArrowWidth(gridToBattery)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(gridToBattery)}
               markerEnd="url(#arrowhead-orange)"
@@ -336,7 +332,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${solarX - 25} ${bottomRowY} L ${batteryX - 25} ${bottomRowY}`}
               stroke="#eab308"
-              strokeWidth={getArrowWidth(solarToBattery)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(solarToBattery)}
               markerEnd="url(#arrowhead-yellow)"
@@ -382,7 +378,7 @@ export function PowerFlowDiagram({ solarPower = 0, batteryPower = 0, batteryLeve
             <path
               d={`M ${solarX - 25} ${bottomRowY} L ${gridX + 25} ${bottomRowY}`}
               stroke="#eab308"
-              strokeWidth={getArrowWidth(solarToGrid)}
+              strokeWidth={flowStrokeWidth}
               fill="none"
               opacity={getArrowOpacity(solarToGrid)}
               markerEnd="url(#arrowhead-yellow)"

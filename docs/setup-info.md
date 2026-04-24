@@ -95,10 +95,15 @@ docker-compose up --build
 
 ### 5. House image (optional)
 
-If you use the House View tile and your HA media is on a network share (e.g. `\\homeassistant\media`), sync images locally and mount them:
+**Easiest:** Put the image in **Home Assistant’s `config/www/` folder** (e.g. `house.jpg`). HA serves it at `http://YOUR_HA_IP:8123/local/house.jpg`. In `.env` set:
 
-- Create `local-ha-media/` and run `scripts/sync-ha-media.ps1` (see [task-scheduler-setup.md](task-scheduler-setup.md) to automate).
-- `docker-compose.yml` mounts `./local-ha-media` into the backend.
+```env
+HA_HOUSE_IMAGE_URL=http://192.168.1.95:8123/local/house.jpg
+```
+
+(Use your HA IP or hostname.) No SMB, no Docker mount — the backend fetches the image over HTTP. You can update the file on the HA server (manually or via automation) and the dashboard will show it.
+
+**Alternatives** (if `HA_HOUSE_IMAGE_URL` is empty): use `HA_MEDIA_PATH` (UNC/SMB or local path) and optional `HA_MEDIA_USER` / `HA_MEDIA_PASSWORD`.
 
 ---
 

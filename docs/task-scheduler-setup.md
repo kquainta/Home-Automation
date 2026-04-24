@@ -1,6 +1,6 @@
-# Windows Task Scheduler Setup for HA Media Sync
+# Windows Task Scheduler Setup for HA Media Sync (Optional)
 
-This guide shows how to set up Windows Task Scheduler to automatically sync house images from the Home Assistant network share to the local folder. **Used for local hosting** so the backend container can serve the latest house image.
+**Note:** The backend can read house images directly from the HA media share via SMB. Set `HA_MEDIA_PATH=\\\\homeassistant\\\\media` in `.env` and no sync or Docker mount is needed. This guide is **optional** — only use it if you prefer syncing to a local folder instead of SMB.
 
 ## Prerequisites
 

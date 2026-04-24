@@ -7,9 +7,8 @@ services:
       - ./backend:/app
       # Mount .env so the backend can read it (avoids env substitution issues)
       - ./.env:/app/.env.mounted:ro
-      # Mount Home Assistant media share
-      # Docker Desktop on Windows can't mount UNC paths or mapped drives directly
-      # Solution: Copy house*.jpg files to ./local-ha-media folder and mount that
+      # House image: Option A — UNC in .env (HA_MEDIA_PATH=\\\\server\\share) + HA_MEDIA_USER/PASSWORD if needed.
+      # Option B — if you get 502, use local folder: create local-ha-media, sync house*.jpg, set HA_MEDIA_PATH=/mnt/ha-media:
       - "${PWD}/local-ha-media:/mnt/ha-media:ro"
     ports:
       - "8000:8000"
