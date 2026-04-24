@@ -65,7 +65,7 @@ This document reflects the current state of the project. **The application is in
 - **Dashboard (Home Overview):** Weather, sun, moon, house image (from HA media), location map (OpenStreetMap), weather radar (Windy).
 - **Energy:** Power flow diagram (solar, battery, grid, consumption), usage stats cards (SMUD from HA), consumption and cost over time charts (from stored history).
 - **Energy history:** Daily snapshots stored in SQLite; job at 23:59; API `GET /api/v1/homeassistant/energy-history`, `POST .../energy-history/record`.
-- **House image:** Latest `house*.jpg` from HA media (synced to `local-ha-media/` via script); served by backend; timestamp in UTC.
+- **House image:** Latest `house*.jpg` from HA media; backend reads via SMB when `HA_MEDIA_PATH` is a UNC path (no sync or Docker mount needed); served by backend; timestamp in UTC.
 - **Location map:** OpenStreetMap embed centered on configured address (5058 Willow Vale Way, Elk Grove, CA 95758).
 - **Weather radar:** Windy.com embed for local area.
 - **Users page:** Admin-only user list (and management if implemented).

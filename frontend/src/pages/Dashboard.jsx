@@ -11,7 +11,6 @@ import {
   TrendingUp,
   TrendingDown,
   Loader2,
-  RefreshCw,
   BarChart3,
   DollarSign,
   Activity,
@@ -21,6 +20,13 @@ import {
   CloudFog,
   CloudLightning,
   MapPin,
+  Thermometer,
+  Droplets,
+  RefreshCw,
+  Car,
+  Plug,
+  Gauge,
+  Clock,
 } from 'lucide-react';
 import { PowerFlowDiagram } from '../components/PowerFlowDiagram';
 import {
@@ -40,13 +46,35 @@ export function Dashboard() {
   
   // Home Overview data
   const [weatherData, setWeatherData] = useState(null);
-  const [weatherTemperatureSensor, setWeatherTemperatureSensor] = useState(null); // HA sensor.blink_whole_house_temperature
+  const [weatherLastRefreshed, setWeatherLastRefreshed] = useState(null);
+  const [outdoorTemperature, setOutdoorTemperature] = useState(null);   // sensor.hp2564bu_pro_v2_0_7_outdoor_temperature
+  const [outdoorHumidity, setOutdoorHumidity] = useState(null);         // sensor.hp2564bu_pro_v2_0_7_humidity
+  const [outdoorWindSpeed, setOutdoorWindSpeed] = useState(null);       // sensor.hp2564bu_pro_v2_0_7_wind_speed
+  const [windDirection, setWindDirection] = useState(null);              // sensor.hp2564bu_pro_v2_0_7_wind_direction
+  const [windGust, setWindGust] = useState(null);                        // sensor.hp2564bu_pro_v2_0_7_wind_gust
+  const [rain24h, setRain24h] = useState(null);                         // sensor.hp2564bu_pro_v2_0_7_24h_rain_piezo
+  const [relativePressure, setRelativePressure] = useState(null);       // sensor.hp2564bu_pro_v2_0_7_relative_pressure
   const [sunData, setSunData] = useState(null);
+  const [uvIndex, setUvIndex] = useState(null);           // sensor.hp2564bu_pro_v2_0_7_uv_index
+  const [solarRadiation, setSolarRadiation] = useState(null); // sensor.hp2564bu_pro_v2_0_7_solar_radiation
   const [moonData, setMoonData] = useState(null);
   const [houseImageUrl, setHouseImageUrl] = useState(null);
   const [houseImageError, setHouseImageError] = useState(null);
   const [houseImageMetadata, setHouseImageMetadata] = useState(null);
+  const [houseImageLoading, setHouseImageLoading] = useState(false);
   const houseImageUrlRef = useRef(null);
+  const [upstairsTemperature, setUpstairsTemperature] = useState(null);
+  const [upstairsHumidity, setUpstairsHumidity] = useState(null);
+  const [downstairsTemperature, setDownstairsTemperature] = useState(null);
+  const [downstairsHumidity, setDownstairsHumidity] = useState(null);
+
+  // Electric Vehicle data
+  const [evBatteryLevel, setEvBatteryLevel] = useState(null);
+  const [evChargingStatus, setEvChargingStatus] = useState(null);
+  const [evRange, setEvRange] = useState(null);
+  const [evChargingRate, setEvChargingRate] = useState(null);
+  const [evTimeToFull, setEvTimeToFull] = useState(null);
+  const [evLocation, setEvLocation] = useState(null);
   
   // Energy data
   const [powerConsumption, setPowerConsumption] = useState(null);
@@ -62,6 +90,8 @@ export function Dashboard() {
   const [projectedMonthlyCost, setProjectedMonthlyCost] = useState(null);
   const [monthlyUsageToDate, setMonthlyUsageToDate] = useState(null);
   const [projectedMonthlyUsage, setProjectedMonthlyUsage] = useState(null);
+  const [solarProductionToday, setSolarProductionToday] = useState(null); // HA sensor.envoy_121544051333_energy_production_today
+  const [currentSolarProduction, setCurrentSolarProduction] = useState(null); // HA sensor.solar_power
   const [energyHistory, setEnergyHistory] = useState([]);
   const [energyHistoryLoading, setEnergyHistoryLoading] = useState(false);
 
@@ -87,43 +117,56 @@ export function Dashboard() {
 
       setHaError(null);
 
-      // Extract weather data (card layout, humidity, wind)
-      const weatherEntity = entities.find(e =>
-        e.entity_id?.includes('weather') ||
-        e.attributes?.device_class === 'temperature'
-      );
-      setWeatherData(weatherEntity ?? null);
-      // Current temperature from HA sensor.blink_whole_house_temperature
-      const blinkTemp = entities.find(e => e.entity_id === 'sensor.blink_whole_house_temperature') ?? null;
-      setWeatherTemperatureSensor(blinkTemp);
+      // Weather card: condition/icon from weather.ksac; temp/humidity/wind from HP weather station
+      const weatherEntity = entities.find(e => e.entity_id === 'weather.ksac') ?? null;
+      setWeatherData(weatherEntity);
+      setWeatherLastRefreshed(new Date());
+      setOutdoorTemperature(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_outdoor_temperature') ?? null);
+      setOutdoorHumidity(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_humidity') ?? null);
+      setOutdoorWindSpeed(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_wind_speed') ?? null);
+      setWindDirection(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_wind_direction') ?? null);
+      setWindGust(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_wind_gust') ?? null);
+      setRain24h(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_24h_rain_piezo') ?? null);
+      setRelativePressure(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_relative_pressure') ?? null);
 
-      // Extract sun data
+      // Extract sun data and HP sun sensors (UV index, solar radiation)
       const sunEntity = entities.find(e => e.entity_id?.includes('sun'));
       setSunData(sunEntity ?? null);
+      setUvIndex(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_uv_index') ?? null);
+      setSolarRadiation(entities.find(e => e.entity_id === 'sensor.hp2564bu_pro_v2_0_7_solar_radiation') ?? null);
 
       // Extract energy data
-      const powerEntity = entities.find(e =>
-        e.entity_id?.includes('power') ||
-        e.entity_id?.includes('consumption') ||
-        e.attributes?.unit_of_measurement === 'kW' ||
-        e.attributes?.unit_of_measurement === 'W'
-      );
+      // Home load power: prefer HA sensor.quaintance_home_load_power, fallback to generic power/consumption entities
+      const powerEntity =
+        entities.find(e => e.entity_id === 'sensor.quaintance_home_load_power') ??
+        entities.find(e =>
+          e.entity_id?.includes('power') ||
+          e.entity_id?.includes('consumption') ||
+          e.attributes?.unit_of_measurement === 'kW' ||
+          e.attributes?.unit_of_measurement === 'W'
+        );
       setPowerConsumption(powerEntity ?? null);
 
-      // Solar: prefer Envoy 121544051333 Current power production (HA API), fallback to solar/pv entities
+      // Solar: prefer HA sensor.quaintance_home_solar_power, then Envoy 121544051333 Current power production (HA API), fallback to solar/pv entities
       const ENVOY_SOLAR_FRIENDLY_NAME = 'Envoy 121544051333 Current power production';
-      const solarEntity = entities.find(e =>
-        e.attributes?.friendly_name === ENVOY_SOLAR_FRIENDLY_NAME
-      ) ?? entities.find(e =>
-        e.entity_id?.includes('solar') ||
-        e.entity_id?.includes('pv')
-      );
+      const solarEntity =
+        entities.find(e => e.entity_id === 'sensor.quaintance_home_solar_power') ??
+        entities.find(e =>
+          e.attributes?.friendly_name === ENVOY_SOLAR_FRIENDLY_NAME
+        ) ??
+        entities.find(e =>
+          e.entity_id?.includes('solar') ||
+          e.entity_id?.includes('pv')
+        );
       setSolarOutput(solarEntity ?? null);
 
-      const batteryEntity = entities.find(e =>
-        (e.entity_id?.includes('battery') || e.entity_id?.includes('powerwall')) &&
-        (e.attributes?.unit_of_measurement === '%' || e.attributes?.device_class === 'battery')
-      );
+      // Powerwall battery charge percentage - primary: HA sensor.quaintance_home_percentage_charged
+      const batteryEntity =
+        entities.find(e => e.entity_id === 'sensor.quaintance_home_percentage_charged') ??
+        entities.find(e =>
+          (e.entity_id?.includes('battery') || e.entity_id?.includes('powerwall')) &&
+          (e.attributes?.unit_of_measurement === '%' || e.attributes?.device_class === 'battery')
+        );
       setBatteryData(batteryEntity ?? null);
 
       const batteryPowerEntity = entities.find(e =>
@@ -133,11 +176,13 @@ export function Dashboard() {
       );
       setBatteryPower(batteryPowerEntity ?? null);
 
-      const gridEntity = entities.find(e =>
-        e.entity_id?.includes('grid') ||
-        e.entity_id?.includes('import') ||
-        e.entity_id?.includes('export')
-      );
+      const gridEntity =
+        entities.find(e => e.entity_id === 'sensor.quaintance_home_grid_power') ??
+        entities.find(e =>
+          e.entity_id?.includes('grid') ||
+          e.entity_id?.includes('import') ||
+          e.entity_id?.includes('export')
+        );
       setGridData(gridEntity ?? null);
 
       // SMUD electric billing entities (HA API)
@@ -146,6 +191,49 @@ export function Dashboard() {
       setProjectedMonthlyCost(byFriendlyName('SMUD Electric Current bill electric forecasted cost'));
       setMonthlyUsageToDate(byFriendlyName('SMUD Electric Current bill electric usage to date'));
       setProjectedMonthlyUsage(byFriendlyName('SMUD Electric Current bill electric forecasted usage'));
+
+      // Envoy: total daily solar production (kWh today)
+      const envoyProductionToday = entities.find(e => e.entity_id === 'sensor.envoy_121544051333_energy_production_today') ?? null;
+      setSolarProductionToday(envoyProductionToday);
+
+      // Current solar production (instantaneous power)
+      const solarPowerEntity = entities.find(e => e.entity_id === 'sensor.solar_power') ?? null;
+      setCurrentSolarProduction(solarPowerEntity);
+
+      // Upstairs / Downstairs temperature and humidity
+      setUpstairsTemperature(entities.find(e => e.entity_id === 'sensor.upstairs_temperature') ?? null);
+      setUpstairsHumidity(entities.find(e => e.entity_id === 'sensor.upstairs_humidity') ?? null);
+      setDownstairsTemperature(entities.find(e => e.entity_id === 'sensor.downstairs_temperature') ?? null);
+      setDownstairsHumidity(entities.find(e => e.entity_id === 'sensor.downstairs_humidity') ?? null);
+
+      // Electric Vehicle entities (exclude home battery/solar: powerwall, envoy, solar, consumption)
+      const isEvEntity = (eid, fn) => {
+        const id = (eid || '').toLowerCase();
+        const name = (fn || '').toLowerCase();
+        if (id.includes('powerwall') || id.includes('envoy') || id.includes('solar') || id.includes('consumption')) return false;
+        if (name.includes('powerwall') || name.includes('solar') || name.includes('home battery')) return false;
+        return id.includes('tesla') || id.includes('rivian') || id.includes('vehicle') || id.includes('ev_') ||
+          id.includes('car_') || id.includes('battery_level') || id.includes('state_of_charge') || id.includes('_soc') ||
+          id.includes('charging') || id.includes('battery_range') || id.includes('est_battery_range') ||
+          id.includes('charge_rate') || id.includes('charging_rate') || id.includes('charging_power') ||
+          id.includes('time_to_full') || name.includes('vehicle') || name.includes('tesla') || name.includes('rivian') || name.includes('ev ');
+      };
+      const evEntities = entities.filter(e => isEvEntity(e.entity_id, e.attributes?.friendly_name));
+      // Q-Tesla battery card: HA sensor.q_tesla_battery_level
+      setEvBatteryLevel(entities.find(e => e.entity_id === 'sensor.q_tesla_battery_level') ?? null);
+      // Charging State: HA sensor.q_tesla_charging
+      setEvChargingStatus(entities.find(e => e.entity_id === 'sensor.q_tesla_charging') ?? null);
+      setEvRange(evEntities.find(e =>
+        (e.entity_id?.includes('range') || e.entity_id?.includes('battery_range') || e.entity_id?.includes('est_battery')) &&
+        e.entity_id?.startsWith('sensor.')) ?? null);
+      setEvChargingRate(evEntities.find(e =>
+        (e.entity_id?.includes('charge_rate') || e.entity_id?.includes('charging_rate') || e.entity_id?.includes('charging_power')) &&
+        e.entity_id?.startsWith('sensor.')) ?? null);
+      setEvTimeToFull(evEntities.find(e =>
+        (e.entity_id?.includes('time_to_full') || e.entity_id?.includes('time_to_complete') || e.entity_id?.includes('charge_time')) &&
+        e.entity_id?.startsWith('sensor.')) ?? null);
+      setEvLocation(evEntities.find(e =>
+        e.entity_id?.startsWith('device_tracker.') && !e.entity_id?.includes('person')) ?? null);
     } catch (err) {
       console.error('Failed to fetch Home Assistant data:', err);
       setHaError(err.response?.data?.detail || err.message || 'Unable to reach Home Assistant.');
@@ -155,10 +243,11 @@ export function Dashboard() {
   };
 
   const fetchHouseImage = async () => {
+    setHouseImageLoading(true);
     try {
       setHouseImageError(null);
-      // Add timestamp query to bust cache and ensure hourly refresh
-      const timestamp = Math.floor(Date.now() / (1000 * 60 * 60)); // Changes every hour
+      // Cache-bust so we get the latest image from the server
+      const timestamp = Math.floor(Date.now() / (1000 * 60)); // Changes every minute
       
       // Fetch both image and metadata in parallel
       const [imageResponse, metadataResponse] = await Promise.all([
@@ -201,12 +290,16 @@ export function Dashboard() {
       let errorMsg = 'Failed to load image';
       if (err.response) {
         console.error('Response status:', err.response.status);
+        const detail = err.response.data?.detail ?? err.response.data;
+        const detailStr = typeof detail === 'string' ? detail : JSON.stringify(detail);
         if (err.response.status === 404) {
           errorMsg = 'Image not found';
+        } else if (err.response.status === 502) {
+          errorMsg = detailStr ? `House image unavailable: ${detailStr}` : 'House image unavailable (check backend SMB or use local path)';
         } else if (err.response.status === 500) {
-          errorMsg = 'Server error loading image';
+          errorMsg = detailStr || 'Server error loading image';
         } else {
-          errorMsg = `Error ${err.response.status}: ${err.response.data?.detail || 'Unknown error'}`;
+          errorMsg = detailStr || `Error ${err.response.status}`;
         }
         console.error('Response data:', err.response.data);
       } else if (err.message) {
@@ -214,12 +307,13 @@ export function Dashboard() {
       }
       setHouseImageError(errorMsg);
       setHouseImageMetadata(null);
-      // Revoke URL if it exists
       if (houseImageUrlRef.current && houseImageUrlRef.current.startsWith('blob:')) {
         URL.revokeObjectURL(houseImageUrlRef.current);
       }
       houseImageUrlRef.current = null;
       setHouseImageUrl(null);
+    } finally {
+      setHouseImageLoading(false);
     }
   };
 
@@ -231,8 +325,8 @@ export function Dashboard() {
 
   useEffect(() => {
     fetchHouseImage();
-    // Refresh hourly (3600000 ms = 1 hour)
-    const interval = setInterval(fetchHouseImage, 3600000);
+    // Refresh every 10 minutes so new images from the share show up
+    const interval = setInterval(fetchHouseImage, 10 * 60 * 1000);
     return () => {
       clearInterval(interval);
       // Cleanup blob URL on unmount
@@ -327,7 +421,7 @@ export function Dashboard() {
     return Number(value).toFixed(decimals);
   };
 
-  // Get weather condition icon based on condition string
+  // Get weather condition icon based on condition string (HA)
   const getWeatherIcon = (condition) => {
     if (!condition) return Cloud;
     const cond = condition.toLowerCase();
@@ -340,9 +434,10 @@ export function Dashboard() {
     return Cloud; // Default
   };
 
-  // Get weather condition from data
+  // Weather from HA (condition for icon from weather.ksac; temp/humidity/wind from HP sensors)
   const weatherCondition = weatherData?.attributes?.condition || weatherData?.state || null;
   const WeatherIcon = getWeatherIcon(weatherCondition);
+  const hasWeather = !!weatherData || !!outdoorTemperature || !!outdoorHumidity || !!outdoorWindSpeed || !!windDirection || !!windGust || !!rain24h || !!relativePressure;
 
   // Convert to kW helper (handles W to kW conversion)
   const toKW = (value, unit) => {
@@ -364,27 +459,6 @@ export function Dashboard() {
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10 space-y-6">
-      {/* Welcome Section */}
-      <section className="glass p-6 rounded-3xl border-l-4 border-emerald-500/60 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-slate-400">
-          Welcome, <span className="text-sky-400 font-medium">{user?.email}</span>.
-        </p>
-        <button
-          type="button"
-          onClick={fetchHomeAssistantEntities}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-sky-500/20 text-sky-300 hover:bg-sky-500/30 disabled:opacity-50 text-sm font-medium transition-colors"
-          aria-label="Refresh data"
-        >
-          {loading ? (
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
-          ) : (
-            <RefreshCw className="w-4 h-4" aria-hidden />
-          )}
-          Refresh
-        </button>
-      </section>
-
       {/* Home Assistant connection status */}
       {haConfigured === false && (
         <section className="glass p-4 rounded-2xl border-l-4 border-amber-500/60 text-amber-200/90 text-sm">
@@ -410,19 +484,17 @@ export function Dashboard() {
               <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Current Weather</h3>
               <Cloud className="w-5 h-5 text-sky-400" aria-hidden />
             </div>
-            {(weatherData || weatherTemperatureSensor) ? (
+            {hasWeather ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="text-4xl font-bold text-slate-100">
-                      {weatherTemperatureSensor != null && weatherTemperatureSensor.state !== undefined && weatherTemperatureSensor.state !== ''
-                        ? `${formatNumber(weatherTemperatureSensor.state)}${weatherTemperatureSensor.attributes?.unit_of_measurement ?? '°F'}`
-                        : weatherData
-                          ? `${formatNumber(weatherData.state)}°F`
-                          : '—'}
+                      {outdoorTemperature != null
+                        ? `${formatNumber(outdoorTemperature.state)} ${outdoorTemperature.attributes?.unit_of_measurement ?? '°F'}`
+                        : '—'}
                     </div>
                     <div className="text-sm text-slate-400 mt-1">
-                      {weatherTemperatureSensor ? 'Outside Temperature' : (weatherData?.attributes?.friendly_name ?? 'Weather')}
+                      {outdoorTemperature?.attributes?.friendly_name ?? weatherData?.attributes?.friendly_name ?? 'Weather'}
                     </div>
                   </div>
                   {weatherData && weatherCondition && (
@@ -434,16 +506,56 @@ export function Dashboard() {
                 <div className="grid grid-cols-2 gap-2 text-xs text-slate-400">
                   <div>
                     <span className="text-slate-500">Humidity:</span>{' '}
-                    {weatherData?.attributes?.humidity ?? '—'}%
+                    {outdoorHumidity != null
+                      ? `${formatNumber(outdoorHumidity.state)} ${outdoorHumidity.attributes?.unit_of_measurement ?? '%'}`
+                      : '—'}
                   </div>
                   <div>
                     <span className="text-slate-500">Wind:</span>{' '}
-                    {weatherData?.attributes?.wind_speed ?? '—'} mph
+                    {outdoorWindSpeed != null
+                      ? `${formatNumber(outdoorWindSpeed.state)} ${outdoorWindSpeed.attributes?.unit_of_measurement ?? 'mph'}`
+                      : '—'}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Wind direction:</span>{' '}
+                    {windDirection != null
+                      ? `${formatNumber(windDirection.state)} ${windDirection.attributes?.unit_of_measurement ?? '°'}`.trim() || String(windDirection.state ?? '—')
+                      : '—'}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Wind gust:</span>{' '}
+                    {windGust != null
+                      ? `${formatNumber(windGust.state)} ${windGust.attributes?.unit_of_measurement ?? 'mph'}`
+                      : '—'}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">24h Rain:</span>{' '}
+                    {rain24h != null
+                      ? `${formatNumber(rain24h.state)} ${rain24h.attributes?.unit_of_measurement ?? 'in'}`.trim()
+                      : '—'}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Relative pressure:</span>{' '}
+                    {relativePressure != null
+                      ? `${formatNumber(relativePressure.state)} ${relativePressure.attributes?.unit_of_measurement ?? 'inHg'}`.trim()
+                      : '—'}
                   </div>
                 </div>
+                {weatherLastRefreshed && (
+                  <div className="text-xs text-slate-500 pt-2 border-t border-white/5">
+                    Updated {weatherLastRefreshed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="text-slate-500 text-sm">No weather data available</div>
+              <div className="space-y-1">
+                <div className="text-slate-500 text-sm">No weather data available</div>
+                {weatherLastRefreshed && (
+                  <div className="text-xs text-slate-500">
+                    Last checked {weatherLastRefreshed.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -453,23 +565,37 @@ export function Dashboard() {
               <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Sun</h3>
               <Sun className="w-5 h-5 text-amber-400" aria-hidden />
             </div>
-            {sunData ? (
+            {sunData || uvIndex || solarRadiation ? (
               <div className="space-y-3">
-                <div className="text-lg font-semibold text-slate-100">
-                  {sunData.state === 'above_horizon' ? 'Above Horizon' : 'Below Horizon'}
-                </div>
+                {sunData && (
+                  <>
+                    <div className="text-lg font-semibold text-slate-100">
+                      {sunData.state === 'above_horizon' ? 'Above Horizon' : 'Below Horizon'}
+                    </div>
+                    <div className="space-y-2 text-sm text-slate-400">
+                      <div className="flex justify-between gap-4">
+                        <span><span className="text-slate-500">Sunrise:</span> {formatTime(sunData.attributes?.next_rising)}</span>
+                        <span><span className="text-slate-500">Sunset:</span> {formatTime(sunData.attributes?.next_setting)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Elevation:</span>{' '}
+                        {formatNumber(sunData.attributes?.elevation)}°
+                      </div>
+                    </div>
+                  </>
+                )}
                 <div className="space-y-2 text-sm text-slate-400">
                   <div>
-                    <span className="text-slate-500">Sunrise:</span>{' '}
-                    {formatTime(sunData.attributes?.next_rising)}
+                    <span className="text-slate-500">UV Index:</span>{' '}
+                    {uvIndex != null
+                      ? `${formatNumber(uvIndex.state)} ${uvIndex.attributes?.unit_of_measurement ?? ''}`.trim() || formatNumber(uvIndex.state)
+                      : '—'}
                   </div>
                   <div>
-                    <span className="text-slate-500">Sunset:</span>{' '}
-                    {formatTime(sunData.attributes?.next_setting)}
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Elevation:</span>{' '}
-                    {formatNumber(sunData.attributes?.elevation)}°
+                    <span className="text-slate-500">Solar radiation:</span>{' '}
+                    {solarRadiation != null
+                      ? `${formatNumber(solarRadiation.state)} ${solarRadiation.attributes?.unit_of_measurement ?? 'W/m²'}`.trim()
+                      : '—'}
                   </div>
                 </div>
               </div>
@@ -498,7 +624,19 @@ export function Dashboard() {
           <div className="glass p-6 rounded-2xl border-l-4 border-emerald-500/60">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">House View</h3>
-              <Home className="w-5 h-5 text-emerald-400" aria-hidden />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fetchHouseImage()}
+                  disabled={houseImageLoading}
+                  className="p-1.5 rounded-lg text-emerald-400 hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  title="Refresh image"
+                  aria-label="Refresh house image"
+                >
+                  <RefreshCw className={`w-4 h-4 ${houseImageLoading ? 'animate-spin' : ''}`} aria-hidden />
+                </button>
+                <Home className="w-5 h-5 text-emerald-400" aria-hidden />
+              </div>
             </div>
             {houseImageUrl ? (
               <div className="space-y-2">
@@ -618,10 +756,201 @@ export function Dashboard() {
               </div>
             </div>
           </div>
+
+          {/* Upstairs - temperature & humidity */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-rose-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Upstairs</h3>
+              <Thermometer className="w-5 h-5 text-rose-400" aria-hidden />
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                <Thermometer className="w-4 h-4 text-rose-400/80" aria-hidden />
+                <span className="text-slate-500">Temperature:</span>{' '}
+                {upstairsTemperature != null
+                  ? `${formatNumber(upstairsTemperature.state)} ${upstairsTemperature.attributes?.unit_of_measurement ?? '°F'}`
+                  : '—'}
+              </div>
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                <Droplets className="w-4 h-4 text-rose-400/80" aria-hidden />
+                <span className="text-slate-500">Humidity:</span>{' '}
+                {upstairsHumidity != null
+                  ? `${formatNumber(upstairsHumidity.state)} ${upstairsHumidity.attributes?.unit_of_measurement ?? '%'}`
+                  : '—'}
+              </div>
+              {upstairsTemperature == null && upstairsHumidity == null && (
+                <div className="text-slate-500 text-sm">No data</div>
+              )}
+            </div>
+          </div>
+
+          {/* Downstairs - temperature & humidity */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-teal-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Downstairs</h3>
+              <Thermometer className="w-5 h-5 text-teal-400" aria-hidden />
+            </div>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                <Thermometer className="w-4 h-4 text-teal-400/80" aria-hidden />
+                <span className="text-slate-500">Temperature:</span>{' '}
+                {downstairsTemperature != null
+                  ? `${formatNumber(downstairsTemperature.state)} ${downstairsTemperature.attributes?.unit_of_measurement ?? '°F'}`
+                  : '—'}
+              </div>
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                <Droplets className="w-4 h-4 text-teal-400/80" aria-hidden />
+                <span className="text-slate-500">Humidity:</span>{' '}
+                {downstairsHumidity != null
+                  ? `${formatNumber(downstairsHumidity.state)} ${downstairsHumidity.attributes?.unit_of_measurement ?? '%'}`
+                  : '—'}
+              </div>
+              {downstairsTemperature == null && downstairsHumidity == null && (
+                <div className="text-slate-500 text-sm">No data</div>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Section 2: ENERGY */}
+      {/* Section 2: ELECTRIC VEHICLE */}
+      <section className="glass p-8 rounded-3xl border-l-4 border-cyan-500/50">
+        <h2 className="text-lg font-bold mb-6 text-slate-100 flex items-center gap-2">
+          <Car className="w-5 h-5 text-cyan-400" aria-hidden />
+          ELECTRIC VEHICLE
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Q-Tesla battery card: HA sensor.q_tesla_battery_level */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-cyan-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Q-Tesla Battery</h3>
+              <Battery className="w-5 h-5 text-cyan-400" aria-hidden />
+            </div>
+            {evBatteryLevel != null ? (
+              <div className="space-y-1">
+                <div className="text-3xl font-bold text-slate-100">
+                  {typeof evBatteryLevel.state === 'number' || typeof evBatteryLevel.state === 'string'
+                    ? `${formatNumber(evBatteryLevel.state, 0)}${evBatteryLevel.attributes?.unit_of_measurement ?? '%'}`
+                    : String(evBatteryLevel.state ?? '—')}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evBatteryLevel.attributes?.friendly_name ?? 'Q-Tesla battery'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No Q-Tesla battery data</div>
+            )}
+          </div>
+
+          {/* EV Charging State: HA sensor.q_tesla_charging */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-amber-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Charging State</h3>
+              <Plug className="w-5 h-5 text-amber-400" aria-hidden />
+            </div>
+            {evChargingStatus != null ? (
+              <div className="space-y-1">
+                <div className={`text-xl font-semibold ${(evChargingStatus.state && String(evChargingStatus.state).toLowerCase() === 'charging') || evChargingStatus.state === 'on' ? 'text-amber-400' : 'text-slate-100'}`}>
+                  {evChargingStatus.state != null ? String(evChargingStatus.state) : '—'}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evChargingStatus.attributes?.friendly_name ?? 'Charging state'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No charging state</div>
+            )}
+          </div>
+
+          {/* EV Range */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-green-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Est. Range</h3>
+              <Gauge className="w-5 h-5 text-green-400" aria-hidden />
+            </div>
+            {evRange != null ? (
+              <div className="space-y-1">
+                <div className="text-3xl font-bold text-slate-100">
+                  {typeof evRange.state === 'number' || typeof evRange.state === 'string'
+                    ? `${formatNumber(evRange.state)} ${evRange.attributes?.unit_of_measurement ?? 'mi'}`
+                    : String(evRange.state ?? '—')}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evRange.attributes?.friendly_name ?? 'Estimated range'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No range data</div>
+            )}
+          </div>
+
+          {/* EV Charging Rate */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-yellow-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Charging Rate</h3>
+              <Zap className="w-5 h-5 text-yellow-400" aria-hidden />
+            </div>
+            {evChargingRate != null ? (
+              <div className="space-y-1">
+                <div className="text-2xl font-bold text-slate-100">
+                  {typeof evChargingRate.state === 'number' || typeof evChargingRate.state === 'string'
+                    ? `${formatNumber(evChargingRate.state)} ${evChargingRate.attributes?.unit_of_measurement ?? 'kW'}`
+                    : String(evChargingRate.state ?? '—')}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evChargingRate.attributes?.friendly_name ?? 'Charging power'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No charging rate</div>
+            )}
+          </div>
+
+          {/* EV Time to Full */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-blue-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Time to Full</h3>
+              <Clock className="w-5 h-5 text-blue-400" aria-hidden />
+            </div>
+            {evTimeToFull != null ? (
+              <div className="space-y-1">
+                <div className="text-2xl font-bold text-slate-100">
+                  {evTimeToFull.state != null && evTimeToFull.state !== 'unknown' && evTimeToFull.state !== 'unavailable'
+                    ? String(evTimeToFull.state)
+                    : '—'}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evTimeToFull.attributes?.friendly_name ?? 'Time remaining'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No time estimate</div>
+            )}
+          </div>
+
+          {/* EV Location */}
+          <div className="glass p-6 rounded-2xl border-l-4 border-indigo-400/60">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wide">Location</h3>
+              <MapPin className="w-5 h-5 text-indigo-400" aria-hidden />
+            </div>
+            {evLocation != null ? (
+              <div className="space-y-1">
+                <div className="text-xl font-semibold text-slate-100 capitalize">
+                  {evLocation.state?.replace(/_/g, ' ') ?? '—'}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {evLocation.attributes?.friendly_name ?? 'Vehicle location'}
+                </div>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm">No location data</div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3: ENERGY */}
       <section className="glass p-8 rounded-3xl border-l-4 border-emerald-500/60">
         <h2 className="text-lg font-bold mb-6 text-slate-100 flex items-center gap-2">
           <Zap className="w-5 h-5 text-emerald-400" aria-hidden />
@@ -630,10 +959,10 @@ export function Dashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Energy Cards - Stacked vertically */}
           <div className="lg:col-span-2 flex flex-col gap-4">
-            {/* Power Consumption Card */}
+            {/* Home Load Card */}
             <div className="glass p-6 rounded-2xl border-l-4 border-orange-500/60">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Power Consumption</h3>
+                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Home Load</h3>
                 <Activity className="w-4 h-4 text-orange-400" aria-hidden />
               </div>
               {powerConsumption ? (
@@ -642,7 +971,7 @@ export function Dashboard() {
                     {formatNumber(powerConsumption.state)} kW
                   </div>
                   <div className="text-xs text-slate-400">
-                    {powerConsumption.attributes?.friendly_name || 'Consumption'}
+                    {powerConsumption.attributes?.friendly_name || 'Home load'}
                   </div>
                 </div>
               ) : (
@@ -670,10 +999,10 @@ export function Dashboard() {
               )}
             </div>
 
-            {/* Battery Card */}
+            {/* Battery Card - Powerwall Charge % */}
             <div className="glass p-6 rounded-2xl border-l-4 border-cyan-500/60">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Battery</h3>
+                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Powerwall Charge %</h3>
                 <Battery className="w-4 h-4 text-cyan-400" aria-hidden />
               </div>
               {batteryData ? (
@@ -682,7 +1011,27 @@ export function Dashboard() {
                     {formatNumber(batteryData.state)}%
                   </div>
                   <div className="text-xs text-slate-400">
-                    {batteryData.attributes?.friendly_name || 'Battery'}
+                    {batteryData.attributes?.friendly_name || 'Powerwall Charge %'}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-slate-500 text-sm">No data</div>
+              )}
+            </div>
+
+            {/* Grid Power Card */}
+            <div className="glass p-6 rounded-2xl border-l-4 border-sky-500/60">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Grid power (kW)</h3>
+                <Zap className="w-4 h-4 text-sky-400" aria-hidden />
+              </div>
+              {gridData ? (
+                <div className="space-y-2">
+                  <div className="text-3xl font-bold text-slate-100">
+                    {formatNumber(gridData.state)} kW
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {gridData.attributes?.friendly_name || 'Grid power'}
                   </div>
                 </div>
               ) : (
@@ -705,7 +1054,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      {/* Section 3: USAGE STATISTICS */}
+      {/* Section 4: USAGE STATISTICS */}
       <section className="glass p-8 rounded-3xl border-l-4 border-purple-500/60">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
@@ -881,6 +1230,50 @@ export function Dashboard() {
                   <div className="text-xs text-slate-400">This {selectedPeriod}</div>
                 </div>
               </div>
+            </div>
+
+            {/* Total Daily Solar Production - Envoy from HA */}
+            <div className="glass p-6 rounded-2xl border-l-4 border-amber-500/60">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Total Daily Solar Production</h3>
+                <Sun className="w-4 h-4 text-amber-400" aria-hidden />
+              </div>
+              {solarProductionToday != null ? (
+                <div className="space-y-1">
+                  <div className="text-2xl font-bold text-slate-100">
+                    {typeof solarProductionToday.state === 'number' || typeof solarProductionToday.state === 'string'
+                      ? `${Number(solarProductionToday.state).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${solarProductionToday.attributes?.unit_of_measurement ?? 'kWh'}`
+                      : String(solarProductionToday.state ?? '—')}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {solarProductionToday.attributes?.friendly_name ?? 'Energy production today'}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-slate-500 text-sm">No data</div>
+              )}
+            </div>
+
+            {/* Current Solar Production - HA sensor.solar_power */}
+            <div className="glass p-6 rounded-2xl border-l-4 border-yellow-500/60">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Current Solar Production</h3>
+                <Sun className="w-4 h-4 text-yellow-400" aria-hidden />
+              </div>
+              {currentSolarProduction != null ? (
+                <div className="space-y-1">
+                  <div className="text-2xl font-bold text-slate-100">
+                    {typeof currentSolarProduction.state === 'number' || typeof currentSolarProduction.state === 'string'
+                      ? `${Number(currentSolarProduction.state).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${currentSolarProduction.attributes?.unit_of_measurement ?? 'W'}`
+                      : String(currentSolarProduction.state ?? '—')}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {currentSolarProduction.attributes?.friendly_name ?? 'Solar power'}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-slate-500 text-sm">No data</div>
+              )}
             </div>
 
             {/* Electric Cost Current Month card - SMUD from HA */}

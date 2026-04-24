@@ -52,10 +52,19 @@ class Settings(BaseSettings):
     # Home Assistant (optional; leave empty to disable integration)
     HOME_ASSISTANT_URL: str = ""
     HOME_ASSISTANT_TOKEN: str = ""
-    # Home Assistant media path for house images (Windows UNC path or mounted volume path)
-    # For Docker: mount the network share and use the container path (e.g., /mnt/ha-media)
-    # For local dev: use UNC path (e.g., \\homeassistant\media) or mapped drive (e.g., Z:\media)
+    # House image — simplest option: URL to the image (e.g. HA www folder).
+    # Put the image in Home Assistant's config/www/ folder; HA serves it at /local/filename.
+    # Example: HA_HOUSE_IMAGE_URL=http://192.168.1.95:8123/local/house.jpg
+    # No SMB, no Docker mount — backend fetches via HTTP using your HA token.
+    HA_HOUSE_IMAGE_URL: str = ""
+    # Fallback: local path or UNC (SMB) when HA_HOUSE_IMAGE_URL is not set.
     HA_MEDIA_PATH: str = r"\\homeassistant\media"
+    HA_MEDIA_USER: str = ""
+    HA_MEDIA_PASSWORD: str = ""
+
+    # Weather (Open-Meteo). Optional lat/lon; default Elk Grove, CA to match radar embed.
+    WEATHER_LAT: float = 38.4173
+    WEATHER_LON: float = -121.4429
 
     class Config:
         env_file = str(_ENV_FILE) if _ENV_FILE.exists() else None

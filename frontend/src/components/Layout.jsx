@@ -38,6 +38,12 @@ export function Layout() {
               >
                 Home Assistant
               </Link>
+              <Link
+                to="/network"
+                className="text-sm font-medium text-slate-400 hover:text-sky-400 transition-colors"
+              >
+                Network
+              </Link>
               {user.is_admin && (
                 <Link
                   to="/users"

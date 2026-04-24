@@ -1,46 +1,65 @@
-import React, { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api';
 import {
   Activity,
-  Zap,
-  ShieldCheck,
-  FileText,
   RefreshCw,
-  Database,
-  BarChart3,
-  CheckCircle2,
-  Wifi,
-  Cpu,
   Bell,
   Home,
   Loader2,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
-const RECENT_ACTIVITY = [
-  { id: 1, title: 'Node sync completed', time: '2 min ago', status: 'success', icon: CheckCircle2 },
-  { id: 2, title: 'Backup finished', time: '15 min ago', status: 'success', icon: Database },
-  { id: 3, title: 'Alert resolved', time: '1 hr ago', status: 'success', icon: ShieldCheck },
-  { id: 4, title: 'Network scan', time: '2 hrs ago', status: 'success', icon: Wifi },
-  { id: 5, title: 'Health check', time: '3 hrs ago', status: 'success', icon: Cpu },
-];
-
-const QUICK_ACTIONS = [
-  { label: 'View logs', icon: FileText, href: '#' },
-  { label: 'Restart node', icon: RefreshCw, href: '#' },
-  { label: 'Run backup', icon: Database, href: '#' },
-  { label: 'Analytics', icon: BarChart3, href: '#' },
-];
-
 export function LegacyDashboard() {
-  const { user } = useAuth();
-
   // Home Assistant
   const [haEntities, setHaEntities] = useState([]);
   const [haLoading, setHaLoading] = useState(false);
   const [haError, setHaError] = useState('');
   const [haDomain, setHaDomain] = useState('');
   const [haConfigured, setHaConfigured] = useState(null);
+  const [expandedDomains, setExpandedDomains] = useState(() => new Set());
+  const [haLogbook, setHaLogbook] = useState([]);
+  const [haLogbookLoading, setHaLogbookLoading] = useState(false);
+  const [haLogbookError, setHaLogbookError] = useState('');
+  const [haLogbookHasMore, setHaLogbookHasMore] = useState(false);
+  const [expandedLogbookIndex, setExpandedLogbookIndex] = useState(null);
+
+  // Weather: all entities whose entity_id starts with or includes "q-station" / "q_station"
+  const isQStation = (e) => {
+    const id = (e?.entity_id || '').toLowerCase();
+    return id.includes('q-station') || id.includes('q_station');
+  };
+  const weatherEntities = useMemo(() => haEntities.filter(isQStation), [haEntities]);
+
+  // Other entities (exclude q-station) grouped by first word of their label (friendly_name)
+  const otherEntities = useMemo(() => haEntities.filter((e) => !isQStation(e)), [haEntities]);
+
+  const getLabelFirstWord = (entity) => {
+    const label = (entity?.attributes?.friendly_name || entity?.entity_id || '').trim();
+    const first = label.split(/\s+/)[0] || '';
+    return first || 'Other';
+  };
+
+  const entitiesByLabel = useMemo(() => {
+    const map = {};
+    otherEntities.forEach((entity) => {
+      const key = getLabelFirstWord(entity);
+      if (!map[key]) map[key] = [];
+      map[key].push(entity);
+    });
+    return map;
+  }, [otherEntities]);
+
+  const labelList = useMemo(() => Object.keys(entitiesByLabel).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [entitiesByLabel]);
+
+  const toggleDomain = (domain) => {
+    setExpandedDomains((prev) => {
+      const next = new Set(prev);
+      if (next.has(domain)) next.delete(domain);
+      else next.add(domain);
+      return next;
+    });
+  };
 
 
   const fetchHaStatus = async () => {
@@ -69,81 +88,154 @@ export function LegacyDashboard() {
     }
   };
 
+  const fetchHaLogbook = async () => {
+    setHaLogbookLoading(true);
+    setHaLogbookError('');
+    try {
+      const { data } = await api.get('/homeassistant/logbook', { params: { offset: 0, limit: 50 } });
+      const entries = Array.isArray(data) ? data : [];
+      setHaLogbook(entries);
+      setHaLogbookHasMore(entries.length === 50);
+      setExpandedLogbookIndex(null);
+    } catch (err) {
+      const detail = err.response?.data?.detail || err.message || 'Failed to load logbook';
+      setHaLogbookError(detail);
+      setHaLogbook([]);
+      setHaLogbookHasMore(false);
+    } finally {
+      setHaLogbookLoading(false);
+    }
+  };
+
+  const loadMoreHaLogbook = async () => {
+    if (haLogbookLoading || !haLogbookHasMore) return;
+    setHaLogbookLoading(true);
+    setHaLogbookError('');
+    try {
+      const { data } = await api.get('/homeassistant/logbook', {
+        params: { offset: haLogbook.length, limit: 50 },
+      });
+      const entries = Array.isArray(data) ? data : [];
+      setHaLogbook((prev) => [...prev, ...entries]);
+      setHaLogbookHasMore(entries.length === 50);
+    } catch (err) {
+      const detail = err.response?.data?.detail || err.message || 'Failed to load more logbook entries';
+      setHaLogbookError(detail);
+    } finally {
+      setHaLogbookLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchHaEntities();
-    const interval = setInterval(fetchHaEntities, 30000);
+    fetchHaLogbook();
+    const interval = setInterval(() => {
+      fetchHaEntities();
+      fetchHaLogbook();
+    }, 30000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [haDomain]);
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10 space-y-6">
-      <section className="glass p-6 rounded-3xl border-l-4 border-emerald-500/60 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-slate-400">
-          Welcome, <span className="text-sky-400 font-medium">{user?.email}</span>.
-        </p>
+      <section className="glass py-3 px-6 rounded-3xl border-l-4 border-emerald-500/60 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Bell className="w-4 h-4 text-emerald-400 flex-shrink-0" aria-hidden />
+          <p className="text-sm text-slate-400">
+            {haConfigured === null
+              ? 'Checking Home Assistant status…'
+              : haConfigured
+                ? 'Home Assistant: Connected'
+                : 'Home Assistant: Not configured'}
+          </p>
+        </div>
+        <div className="text-xs font-mono text-slate-500">
+          {haConfigured === true && 'Status: nominal'}
+          {haConfigured === false && 'Set HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN in .env'}
+        </div>
       </section>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
-        <div className="glass p-8 rounded-3xl border-l-4 border-emerald-500/60">
-          <div className="h-2 w-12 bg-emerald-500 rounded-full mb-6" aria-hidden />
-          <h3 className="text-xl font-bold mb-2 text-slate-100">System Health</h3>
-          <p className="text-slate-400 text-sm">All nodes reporting 99.9% uptime across local clusters.</p>
-          <div className="mt-6 text-2xl font-mono text-emerald-400">ONLINE</div>
-        </div>
-        <div className="glass p-8 rounded-3xl border-l-4 border-purple-500/60">
-          <div className="h-2 w-12 bg-purple-500 rounded-full mb-6" aria-hidden />
-          <h3 className="text-xl font-bold mb-2 text-slate-100">Network Load</h3>
-          <p className="text-slate-400 text-sm">Multi-gigabit backbone traffic is currently optimized.</p>
-          <div className="mt-6 text-2xl font-mono text-slate-100">1.2 Gbps</div>
-        </div>
-        <div className="glass p-8 rounded-3xl border-l-4 border-sky-500/50">
-          <div className="h-2 w-12 bg-sky-400 rounded-full mb-6" aria-hidden />
-          <h3 className="text-xl font-bold mb-2 text-slate-100">IoT Integration</h3>
-          <p className="text-slate-400 text-sm">ESP32 sensors active. Data streaming to GCP via Pub/Sub.</p>
-          <div className="mt-6 text-2xl font-mono text-sky-400">ACTIVE</div>
-        </div>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="glass p-8 rounded-3xl border-l-4 border-sky-500/40 lg:col-span-2">
+        <section className="glass p-8 rounded-3xl border-l-4 border-sky-500/40 lg:col-span-3">
           <h2 className="text-sm font-medium text-slate-400 mb-4 flex items-center gap-2">
             <Activity className="w-4 h-4" aria-hidden />
-            Recent activity
+            Home Assistant Recent Activity
           </h2>
-          <ul className="space-y-3" role="list">
-            {RECENT_ACTIVITY.map(({ id, title, time, status, icon: Icon }) => (
-              <li key={id}>
-                <div className="tile-card flex items-center gap-4">
-                  <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
-                    <Icon className="w-5 h-5 text-emerald-400" aria-hidden />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-slate-100 truncate">{title}</p>
-                    <p className="text-sm text-slate-400">{time}</p>
-                  </div>
-                  <span className="flex-shrink-0 w-2.5 h-2.5 rounded-full bg-emerald-400" aria-hidden />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="glass p-8 rounded-3xl border-l-4 border-amber-500/50">
-          <h2 className="text-sm font-medium text-slate-400 mb-4 flex items-center gap-2">
-            <Zap className="w-4 h-4" aria-hidden />
-            Quick actions
-          </h2>
-          <div className="grid grid-cols-2 gap-3">
-            {QUICK_ACTIONS.map(({ label, icon: Icon, href }) => (
-              <a key={label} href={href} className="tile-action group">
-                <Icon className="w-6 h-6 text-sky-400 group-hover:text-sky-300 transition-colors" aria-hidden />
-                <span className="text-sm font-medium text-slate-200 group-hover:text-slate-100 transition-colors">
-                  {label}
-                </span>
-              </a>
-            ))}
-          </div>
+          {haLogbookLoading ? (
+            <p className="text-slate-500 text-sm flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              Loading logbook…
+            </p>
+          ) : haLogbookError ? (
+            <p className="text-amber-400/90 text-sm">{haLogbookError}</p>
+          ) : haLogbook.length === 0 ? (
+            <p className="text-slate-500 text-sm">No recent logbook entries.</p>
+          ) : (
+            <>
+              <div className="overflow-y-auto max-h-[28rem] rounded-xl border border-white/10 bg-white/5" style={{ scrollbarGutter: 'stable' }}>
+                <ul className="space-y-3 p-1" role="list">
+                  {haLogbook.map((entry, index) => {
+                    const when = entry.when != null ? new Date(entry.when) : null;
+                    const timeStr = when ? when.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+                    const message = entry.message ?? entry.name ?? entry.entity_id ?? '—';
+                    const isExpanded = expandedLogbookIndex === index;
+                    const toggleExpand = () => setExpandedLogbookIndex((prev) => (prev === index ? null : index));
+                    return (
+                      <li key={entry.when != null ? `${entry.when}-${index}` : index} className="space-y-0">
+                        <button
+                          type="button"
+                          onClick={toggleExpand}
+                          className="tile-card flex items-center gap-4 w-full text-left hover:bg-white/5 transition-colors rounded-xl"
+                          aria-expanded={isExpanded}
+                          aria-label={isExpanded ? 'Collapse log entry' : 'Expand log entry for details'}
+                        >
+                          <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-sky-500/20 flex items-center justify-center">
+                            <Activity className="w-5 h-5 text-sky-400" aria-hidden />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-slate-100 truncate">{message}</p>
+                            <p className="text-sm text-slate-400">{timeStr}{entry.entity_id ? ` · ${entry.entity_id}` : ''}</p>
+                          </div>
+                          <span className={`flex-shrink-0 transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
+                            <ChevronDown className="w-5 h-5 text-slate-400" aria-hidden />
+                          </span>
+                        </button>
+                        {isExpanded && (
+                          <div className="mt-1 ml-14 mr-2 p-3 rounded-lg bg-slate-800/60 border border-white/10 text-xs font-mono text-slate-300 overflow-x-auto">
+                            <dl className="space-y-1.5">
+                              {Object.entries(entry).map(([key, value]) => (
+                                <div key={key} className="flex gap-2 flex-wrap">
+                                  <dt className="text-slate-500 shrink-0">{key}:</dt>
+                                  <dd className="text-slate-200 break-all">
+                                    {value === null || value === undefined
+                                      ? '—'
+                                      : typeof value === 'object'
+                                        ? JSON.stringify(value, null, 2)
+                                        : String(value)}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              {haLogbookHasMore && (
+                <button
+                  type="button"
+                  onClick={loadMoreHaLogbook}
+                  className="mt-3 text-sm font-medium text-sky-400 hover:text-sky-300 transition-colors disabled:opacity-50"
+                  disabled={haLogbookLoading}
+                >
+                  {haLogbookLoading ? 'Loading more…' : 'Load more entries'}
+                </button>
+              )}
+            </>
+          )}
         </section>
       </div>
 
@@ -151,13 +243,14 @@ export function LegacyDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <h2 className="text-sm font-medium text-slate-400 flex items-center gap-2">
             <Home className="w-4 h-4" aria-hidden />
-            Home Assistant
+            Home Assistant Sensors
           </h2>
           <div className="flex items-center gap-3">
             <select
               value={haDomain}
               onChange={(e) => setHaDomain(e.target.value)}
-              className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500/50"
+              className="rounded-xl bg-slate-800 border border-slate-600 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50"
+              style={{ colorScheme: 'dark' }}
               aria-label="Filter by domain"
             >
               <option value="">All domains</option>
@@ -204,45 +297,127 @@ export function LegacyDashboard() {
               : 'No entities to show for this domain. Try "All domains" or another filter.'}
           </p>
         ) : (
-          <ul className="space-y-2" role="list">
-            {haEntities.map((entity) => {
-              const name = entity?.attributes?.friendly_name || entity?.entity_id || '—';
-              const state = entity?.state ?? '—';
-              const unit = entity?.attributes?.unit_of_measurement;
-              const stateDisplay = unit ? `${state} ${unit}` : state;
+          <div className="space-y-2">
+            {weatherEntities.length > 0 && (
+              <div key="weather" className="rounded-xl border border-white/10 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleDomain('weather')}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-white/5 hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:ring-inset"
+                  aria-expanded={expandedDomains.has('weather')}
+                  aria-controls="ha-domain-weather"
+                  id="ha-domain-btn-weather"
+                >
+                  <span className="flex items-center gap-2">
+                    {expandedDomains.has('weather') ? (
+                      <ChevronDown className="w-4 h-4 text-slate-400 flex-shrink-0" aria-hidden />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" aria-hidden />
+                    )}
+                    <span className="font-medium text-slate-200">Weather</span>
+                    <span className="text-sm text-slate-500 tabular-nums">({weatherEntities.length})</span>
+                  </span>
+                </button>
+                <div
+                  id="ha-domain-weather"
+                  role="region"
+                  aria-labelledby="ha-domain-btn-weather"
+                  hidden={!expandedDomains.has('weather')}
+                  className={expandedDomains.has('weather') ? '' : 'hidden'}
+                >
+                  <ul className="border-t border-white/10 divide-y divide-white/5 p-2" role="list">
+                    {weatherEntities.map((entity) => {
+                      const name = entity?.attributes?.friendly_name || entity?.entity_id || '—';
+                      const state = entity?.state ?? '—';
+                      const unit = entity?.attributes?.unit_of_measurement;
+                      const stateDisplay = unit ? `${state} ${unit}` : state;
+                      return (
+                        <li key={entity.entity_id}>
+                          <div className="tile-card flex items-center justify-between gap-4 px-2 py-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-100 truncate">{name}</p>
+                              <p className="text-xs text-slate-500 font-mono truncate">{entity.entity_id}</p>
+                            </div>
+                            <span className="flex-shrink-0 text-sm font-medium text-orange-300 tabular-nums">
+                              {stateDisplay}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            )}
+            {labelList.map((labelKey) => {
+              const entities = entitiesByLabel[labelKey] || [];
+              const count = entities.length;
+              const isExpanded = expandedDomains.has(labelKey);
+              const sectionId = `ha-label-${labelKey.replace(/\s+/g, '-')}`;
               return (
-                <li key={entity.entity_id}>
-                  <div className="tile-card flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-100 truncate">{name}</p>
-                      <p className="text-xs text-slate-500 font-mono truncate">{entity.entity_id}</p>
-                    </div>
-                    <span className="flex-shrink-0 text-sm font-medium text-orange-300 tabular-nums">
-                      {stateDisplay}
+                <div key={labelKey} className="rounded-xl border border-white/10 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleDomain(labelKey)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-white/5 hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:ring-inset"
+                    aria-expanded={isExpanded}
+                    aria-controls={sectionId}
+                    id={`${sectionId}-btn`}
+                  >
+                    <span className="flex items-center gap-2">
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4 text-slate-400 flex-shrink-0" aria-hidden />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" aria-hidden />
+                      )}
+                      <span className="font-medium text-slate-200">{labelKey}</span>
+                      <span className="text-sm text-slate-500 tabular-nums">({count})</span>
                     </span>
+                  </button>
+                  <div
+                    id={sectionId}
+                    role="region"
+                    aria-labelledby={`${sectionId}-btn`}
+                    hidden={!isExpanded}
+                    className={isExpanded ? '' : 'hidden'}
+                  >
+                    <ul className="border-t border-white/10 divide-y divide-white/5 p-2" role="list">
+                      {entities.map((entity) => {
+                        const name = entity?.attributes?.friendly_name || entity?.entity_id || '—';
+                        const state = entity?.state ?? '—';
+                        const unit = entity?.attributes?.unit_of_measurement;
+                        const stateDisplay = unit ? `${state} ${unit}` : state;
+                        return (
+                          <li key={entity.entity_id}>
+                            <div className="tile-card flex items-center justify-between gap-4 px-2 py-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-slate-100 truncate">{name}</p>
+                                <p className="text-xs text-slate-500 font-mono truncate">{entity.entity_id}</p>
+                              </div>
+                              <span className="flex-shrink-0 text-sm font-medium text-orange-300 tabular-nums">
+                                {stateDisplay}
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                </li>
+                </div>
               );
             })}
-          </ul>
+          </div>
         )}
       </section>
 
 
-      <section className="glass py-3 px-6 rounded-3xl border-l-4 border-emerald-500/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Bell className="w-4 h-4 text-emerald-400 flex-shrink-0" aria-hidden />
-          <p className="text-sm text-slate-400">All systems nominal. No alerts.</p>
-        </div>
-        <div className="flex flex-col items-end text-right">
-          {import.meta.env.VITE_BUILD_TIME && (
-            <div className="text-xs font-mono text-slate-500" title="Deploy build time">
-              Build: {import.meta.env.VITE_BUILD_TIME}
-            </div>
-          )}
-          <div className="text-xs font-mono text-slate-500">Last checked: just now</div>
-        </div>
-      </section>
+      {import.meta.env.VITE_BUILD_TIME && (
+        <section className="glass py-2 px-6 rounded-3xl border-l-4 border-slate-500/40 flex justify-end">
+          <div className="text-xs font-mono text-slate-500" title="Deploy build time">
+            Build: {import.meta.env.VITE_BUILD_TIME}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
